@@ -232,11 +232,56 @@ function deviceClause(serial?: string): string {
 		: "Call get_devices first and pick the device with an active cook. If more than one looks active, ask me which to use.";
 }
 
-export function createServer(): McpServer {
+/**
+ * Tools that change device or cloud state. Everything else only reads.
+ * Read-only mode (see {@link isReadOnlyMode}) does not register these at all,
+ * so a client can never see or call them.
+ */
+export const WRITE_TOOLS: ReadonlySet<string> = new Set([
+	"set_alarm",
+	"set_fan_target",
+	"set_fan_enabled",
+	"start_session",
+	"end_session",
+]);
+
+function envFlag(value: string | undefined): boolean {
+	return value != null && /^(1|true|yes|on)$/i.test(value.trim());
+}
+
+/** True when THERMOWORKS_READ_ONLY is set to 1/true/yes/on. */
+export function isReadOnlyMode(env: NodeJS.ProcessEnv = process.env): boolean {
+	return envFlag(env.THERMOWORKS_READ_ONLY);
+}
+
+export interface CreateServerOptions {
+	/** Skip registering tools that change device or cloud state. Defaults to THERMOWORKS_READ_ONLY. */
+	readOnly?: boolean;
+}
+
+export function createServer(options: CreateServerOptions = {}): McpServer {
+	const readOnly = options.readOnly ?? isReadOnlyMode();
 	const server = new McpServer({
 		name: "thermoworks-mcp",
-		version: "0.1.0",
+		version: "0.2.0",
 	});
+
+	// Every tool gets MCP tool annotations so clients can tell reads from writes,
+	// and write tools are skipped entirely in read-only mode.
+	const registerTool = server.registerTool.bind(server);
+	server.registerTool = ((name: string, config: Record<string, unknown>, cb: unknown) => {
+		const isWrite = WRITE_TOOLS.has(name);
+		if (readOnly && isWrite) return undefined;
+		const annotations = {
+			readOnlyHint: !isWrite,
+			destructiveHint: name === "end_session",
+			idempotentHint: !isWrite || name !== "start_session",
+			openWorldHint: true,
+			...((config.annotations as Record<string, unknown> | undefined) ?? {}),
+		};
+		// biome-ignore lint/suspicious/noExplicitAny: forwarding the SDK's overloaded signature unchanged
+		return (registerTool as any)(name, { ...config, annotations }, cb);
+	}) as typeof server.registerTool;
 
 	server.registerTool(
 		"get_devices",
@@ -1292,8 +1337,8 @@ Steps:
 	return server;
 }
 
-export async function startServer(): Promise<void> {
-	const server = createServer();
+export async function startServer(options: CreateServerOptions = {}): Promise<void> {
+	const server = createServer(options);
 	const transport = new StdioServerTransport();
 
 	const shutdown = () => {

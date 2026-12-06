@@ -15,3 +15,7 @@ results/
 vally-results/
 test-results/
 playwright-report/
+.venv/
+__pycache__/
+thermoworks.env
+remote.env

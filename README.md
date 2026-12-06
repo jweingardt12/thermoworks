@@ -9,65 +9,64 @@
 
 > **Disclaimer:** This project is not affiliated with, endorsed by, or connected to [ThermoWorks](https://www.thermoworks.com/) in any way. It is an unofficial, community-built tool created by ThermoWorks customers for personal use.
 
-See live temperatures from your ThermoWorks Cloud devices in the GitHub Copilot app canvas, terminal, GitHub Copilot CLI statusline, VS Code status bar, or a full device panel — with color-coded alarm alerts and firmware update notifications.
+Fork of [jongio/thermoworks](https://github.com/jongio/thermoworks) focused on a self-hostable, read-only **MCP server** for ThermoWorks Cloud thermometers, built on the official Integrations API. Any MCP client can use it over stdio, or remotely over OAuth.
 
 ---
 
-## 🆕 ThermoWorks Canvas for the GitHub Copilot app
+## About this fork
 
-Monitor your live cooks **inside the GitHub Copilot app** — an animated, fire-vibe
-canvas with real-time probe temps, interactive temperature graphs, target
-tracking, time‑to‑done estimates, high/low alarms, and an AI **pit master** you
-can chat with. Pick any of your devices/sessions to watch, or explore the
-built‑in cook simulator with zero setup.
+This fork drops the GitHub Copilot app canvas, Copilot agent skills and evals, and makes the
+**MCP server** a first-class, self-hostable service built on the **official ThermoWorks Cloud
+Integrations API**.
 
-![ThermoWorks canvas — live cook dashboard with two probes and a multi-line graph](docs/images/canvas-brisket.png)
+> **Why:** in November 2026 ThermoWorks turned on Firebase App Check, so the old email/password
+> login used by the SDK, CLI, VS Code extension and web dashboard now fails with
+> `Firebase App Check token is invalid`. API keys are the supported path for third-party tools.
 
-### Install in the GitHub Copilot app
+### MCP server (API key, read-only)
 
-In the GitHub Copilot app, just tell it:
+1. In the [ThermoWorks Cloud web app](https://cloud.thermoworks.com), open **Account → Integrations**
+   and create an API key (`twk_…`). Keys are read-only and can be limited to specific devices.
+2. Run it:
 
-```text
-install thermoworks canvas jongio/thermoworks
+```bash
+# stdio, for any MCP client (Claude Desktop, Cursor, Hermes, …)
+pnpm install && pnpm --filter thermoworks-sdk build && pnpm --filter thermoworks-mcp build
+THERMOWORKS_API_KEY=twk_... node packages/mcp/dist/cli.js         # MCP server on stdio
+THERMOWORKS_API_KEY=twk_... node packages/mcp/dist/cli.js check   # verify the key, list devices
+
+# Docker (recorder + optional OAuth-protected remote server)
+printf 'THERMOWORKS_API_KEY=twk_...\n' > thermoworks.env && chmod 600 thermoworks.env
+docker compose up -d --build
+docker exec -i thermoworks-mcp thermoworks-mcp        # stdio into the running stack
 ```
 
-Then open it and say **"watch my cook"** (or pick a device). It opens in **demo
-mode** out of the box — sign in from the canvas to switch to your live devices.
-No terminal required.
+| Tool | What it does |
+|---|---|
+| `get_devices` / `get_device` | Devices and channels with readings, alarm thresholds, freshness (`readingAgeSeconds`, `stale`) and probe status |
+| `get_live_cook_snapshot` | Every live probe now, with rate of change and ETA to the high alarm |
+| `get_alarm_targets` | Alarm thresholds and degrees remaining |
+| `get_temperature_history` | Recorded readings for a channel (needs the recorder) |
+| `get_eta` | ETA to a target plus stall detection (needs the recorder) |
+| `get_device_health_summary` | Battery, signal, missed check-ins, failed probes, stale readings |
+| `get_api_status` | Key tier, rate limits, scopes and recorder status |
+| `check_food_safety` | Pasteurization time-at-temperature for a probe or manual reading |
+| `plan_cook` | Backwards cook plan to a serve time (offline) |
 
-> Built with the [`create-canvas-app`](https://github.com/jongio/skills/tree/main/skills/create-canvas-app) skill
-> from [jongio/skills](https://github.com/jongio/skills). See the
-> [canvas README](.github/extensions/thermoworks/README.md) for details.
+**Recorder.** The API only returns the latest reading per channel. `thermoworks-mcp record`
+(the `recorder` service in `compose.yaml`) polls once a minute with ETags, which is about half the free
+tier's 3,000 calls/day. It saves a snapshot plus daily JSONL samples under `THERMOWORKS_DATA_DIR`. With it, the live
+tools cost no extra API calls, and history, ETA and stall detection work. Readings are never invented: failed or
+unplugged probes report `value: null`, and old readings are flagged `stale`.
 
-**Highlights**
+**Remote access.** The image also contains a small FastMCP gateway (`remote/`) that serves the
+MCP server as Streamable HTTP at `/mcp`, protected by OAuth through any OIDC provider (tested with
+Pocket ID). It is pinned to one issuer and one user subject, requires S256 PKCE and consent, and exposes a
+reviewed tool allowlist. It is designed to sit behind a reverse proxy such as Pangolin, Traefik or Caddy,
+with no published ports. See the comments in `compose.yaml` for the env vars.
 
-- 🔥 Animated fire dashboard — flickering flames, rising embers, alarm pulse.
-- 📈 Interactive SVG graph — per‑channel target lines, the 148–168°F stall band, hover crosshair + tooltip.
-- 🍖 Live gauges — rate of change, progress bars, time‑to‑done ETAs, "READY" celebration.
-- 🤖 [Ask the Pit Master](#-ask-the-pit-master) — an AI BBQ expert grounded in your live temps.
-- 🔌 In‑canvas sign‑in — connect to ThermoWorks Cloud without a console; pick any device/session, or watch them all.
-- 🎬 Demo mode — a realistic cook simulator that works with zero credentials.
-
-![Interactive temperature history graph with target lines, stall band, and a hover tooltip](docs/images/canvas-graph.png)
-
-### 🤖 Ask the Pit Master
-
-The canvas ships with **Smokey**, an AI pit master you can chat with right next to
-your cook — the part nothing else here does. Every answer is **grounded in your
-live cook data**: it reads the actual pit and probe temps, rate of change, target
-gaps, and time‑to‑done estimates on screen, so the advice is specific to _this_
-cook — diagnosing the stall, when to wrap, doneness, food safety, and timing.
-
-![Ask the Pit Master — an AI BBQ expert chat grounded in your live cook temperatures](docs/images/canvas-chat.png)
-
-- **Grounded, not generic.** Smokey is handed a live snapshot of your cook, so it
-  cites your real numbers ("your flat at 160°F, climbing +0.2°F/min, ~3.5h out").
-- **No API keys.** It uses the GitHub Copilot app's own model — nothing to
-  configure, no separate account.
-- **Shared with the agent.** The same chat is driveable by you (one‑tap
-  suggestion chips or free text) and by the Copilot agent, over the same state.
-
----
+The legacy email/password MCP mode (`THERMOWORKS_EMAIL`/`THERMOWORKS_PASSWORD`) is still in the code
+for reference, but ThermoWorks now blocks it.
 
 ## Products
 
@@ -243,32 +242,6 @@ pnpm build
 
 # Type-check all packages
 pnpm typecheck
-```
-
-## Agent Skills
-
-This project includes [GitHub Copilot agent skills](https://docs.github.com/en/copilot) in `.github/skills/` that help AI coding assistants work with the codebase:
-
-| Skill | Description |
-|-------|-------------|
-| `thermoworks` | Integration guide for reading temperatures, monitoring alarms, and using the CLI |
-| `thermoworks-dev` | Development guide for adding features, understanding conventions, and building |
-
-Skills are auto-discovered by GitHub Copilot and activated when relevant to your task.
-
-## Skill Evaluation (Vally)
-
-Eval suites in `evals/` validate that agent skills produce correct guidance, powered by [`@microsoft/vally`](https://aka.ms/vally):
-
-```bash
-# Validate eval specs (fast, no execution)
-pnpm eval:lint
-
-# Run smoke suite
-pnpm eval:smoke
-
-# Run full evaluation
-pnpm eval:full
 ```
 
 ## License

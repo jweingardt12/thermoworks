@@ -41,6 +41,25 @@ export {
 export { assessDeviceHealth, isChannelStale } from "./device-health.js";
 export { formatTimeAgo } from "./format.js";
 export type {
+	ApiAlarm,
+	ApiChannel,
+	ApiDevice,
+	ApiDeviceList,
+	ApiKeyInfo,
+	ApiRateLimitState,
+	ThermoworksApiOptions,
+} from "./integrations.js";
+export {
+	hasLiveReading,
+	INTEGRATIONS_API_BASE_URL,
+	readingAgeSeconds,
+	ThermoworksApi,
+	ThermoworksApiAuthError,
+	ThermoworksApiError,
+	ThermoworksApiNotFoundError,
+	ThermoworksApiRateLimitError,
+} from "./integrations.js";
+export type {
 	PasteurizationInput,
 	PasteurizationResult,
 	PasteurizationTable,

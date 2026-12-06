@@ -181,7 +181,7 @@ import {
 } from "thermoworks-sdk";
 import { getFixtureChannels, makeArchive, makeChannel, makeDevice } from "thermoworks-sdk/testing";
 
-import { createServer } from "../src/server.js";
+import { createServer, isReadOnlyMode, WRITE_TOOLS } from "../src/server.js";
 
 function getToolHandler(server: ReturnType<typeof createServer>, toolName: string) {
 	// Access the server internals to call tool handlers directly
@@ -232,6 +232,32 @@ describe("MCP Server", () => {
 		it("creates a server instance", () => {
 			const server = createServer();
 			expect(server).toBeDefined();
+		});
+
+		it("registers write tools by default with annotations", () => {
+			const tools = (createServer({ readOnly: false }) as any)._registeredTools;
+			for (const name of WRITE_TOOLS) {
+				expect(tools[name], name).toBeDefined();
+				expect(tools[name].annotations.readOnlyHint).toBe(false);
+			}
+			expect(tools.get_devices.annotations.readOnlyHint).toBe(true);
+			expect(tools.end_session.annotations.destructiveHint).toBe(true);
+		});
+
+		it("omits write tools in read-only mode", () => {
+			const tools = (createServer({ readOnly: true }) as any)._registeredTools;
+			for (const name of WRITE_TOOLS) expect(tools[name], name).toBeUndefined();
+			expect(Object.keys(tools).length).toBeGreaterThanOrEqual(20);
+			for (const tool of Object.values(tools) as any[]) {
+				expect(tool.annotations.readOnlyHint).toBe(true);
+			}
+		});
+
+		it("reads THERMOWORKS_READ_ONLY from the environment", () => {
+			expect(isReadOnlyMode({ THERMOWORKS_READ_ONLY: "1" })).toBe(true);
+			expect(isReadOnlyMode({ THERMOWORKS_READ_ONLY: "true" })).toBe(true);
+			expect(isReadOnlyMode({ THERMOWORKS_READ_ONLY: "0" })).toBe(false);
+			expect(isReadOnlyMode({})).toBe(false);
 		});
 	});
 

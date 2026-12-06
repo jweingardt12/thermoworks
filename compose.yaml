@@ -1,0 +1,87 @@
+# ThermoWorks MCP: recorder + OAuth-protected remote MCP server.
+#
+#   1. thermoworks.env (mode 0600):
+#        THERMOWORKS_API_KEY=twk_...   # ThermoWorks Cloud web app -> Account -> Integrations
+#   2. Optional, for remote access through your reverse proxy, remote.env (0600):
+#        TW_REMOTE_PUBLIC_URL=https://thermoworks-mcp.example.com
+#        TW_REMOTE_OIDC_ISSUER=https://id.example.com
+#        TW_REMOTE_OIDC_CLIENT_ID=...
+#        TW_REMOTE_OIDC_CLIENT_SECRET=...
+#        TW_REMOTE_OIDC_SUBJECT=<the one user "sub" allowed in>
+#        TW_REMOTE_OIDC_EMAIL=<optional; must also match and be verified>
+#        TW_REMOTE_JWT_SIGNING_KEY=<python -c "import secrets;print(secrets.token_urlsafe(48))">
+#      OIDC client callback: https://<public host>/auth/callback
+#      Without these the server answers health checks only (local stdio still works).
+#   3. docker compose up -d --build
+#
+# Local stdio (Claude Desktop, Hermes, etc.):  docker exec -i thermoworks-mcp thermoworks-mcp
+name: thermoworks-mcp
+
+x-hardening: &hardening
+  image: thermoworks-mcp:local
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 64
+
+services:
+  recorder:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: thermoworks-recorder
+    command: ["thermoworks-mcp", "record"]
+    env_file:
+      - path: ${TW_ENV_FILE:-./thermoworks.env}
+        required: true
+    environment:
+      THERMOWORKS_DATA_DIR: /data
+    volumes:
+      - tw-data:/data
+    mem_limit: 128m
+
+  thermoworks-mcp:
+    <<: *hardening
+    container_name: thermoworks-mcp
+    depends_on:
+      - recorder
+    env_file:
+      - path: ${TW_ENV_FILE:-./thermoworks.env}
+        required: true
+      - path: ${TW_REMOTE_ENV_FILE:-./remote.env}
+        required: false
+    environment:
+      THERMOWORKS_DATA_DIR: /data
+      TW_REMOTE_HOST: 0.0.0.0
+      TW_REMOTE_PORT: "8791"
+      TW_REMOTE_OAUTH_STORAGE_DIR: /var/lib/thermoworks-mcp/oauth
+    volumes:
+      - tw-data:/data:ro
+      - oauth-storage:/var/lib/thermoworks-mcp/oauth
+    # No published ports: join your reverse proxy's network instead.
+    # For a quick local test: ports: ["127.0.0.1:8791:8791"]
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8791/readyz', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    mem_limit: 512m
+
+networks:
+  proxy:
+    external: true
+    name: ${TW_PROXY_NETWORK:-newt_default}
+
+volumes:
+  tw-data:
+  oauth-storage:

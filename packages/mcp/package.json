@@ -1,9 +1,12 @@
 {
 	"name": "thermoworks-mcp",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
-	"description": "MCP server for ThermoWorks Cloud - internal library bundled into the thermoworks CLI (run via `thermoworks mcp start`)",
+	"description": "MCP server for ThermoWorks Cloud. Run standalone (`thermoworks-mcp`), in Docker, or via `thermoworks mcp start`",
 	"type": "module",
+	"bin": {
+		"thermoworks-mcp": "./dist/cli.js"
+	},
 	"engines": {
 		"node": ">=18.0.0"
 	},

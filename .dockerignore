@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/coverage
+**/.venv
+**/__pycache__
+.git
+.env
+.env.*
+*.env
+packages/web/e2e
+packages/web/test-results
+packages/web/playwright-report

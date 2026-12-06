@@ -7,15 +7,10 @@
 		"lint": "biome check .",
 		"format": "biome format . --write",
 		"typecheck": "pnpm -r typecheck",
-		"dev:doctor": "node scripts/dev-doctor.mjs",
-		"eval": "vally eval",
-		"eval:lint": "vally lint",
-		"eval:smoke": "vally eval --suite smoke",
-		"eval:full": "vally eval --suite full"
+		"dev:doctor": "node scripts/dev-doctor.mjs"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.5.14",
-		"@microsoft/vally-cli": "^0.16.0",
 		"typescript": "^7.0.2"
 	},
 	"engines": {
