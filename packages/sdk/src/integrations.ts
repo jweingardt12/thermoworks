@@ -289,13 +289,21 @@ export function readingAgeSeconds(channel: ApiChannel, now: Date = new Date()): 
 }
 
 /**
+ * Channel statuses that mean "no real reading" even when probeFailed is false.
+ * An RFX gateway's empty ambient port reports status "NO PROBE" with an old,
+ * plausible-looking value.
+ */
+const NO_READING_STATUS = /no[\s_-]*probe|unplugged|disconnected|probe[\s_-]*(fail|error)|^error$/i;
+
+/**
  * True when a channel has a real probe reading: enabled, probe not failed,
- * a numeric value, and a measurement timestamp.
+ * no "no probe" status, a numeric value, and a measurement timestamp.
  */
 export function hasLiveReading(channel: ApiChannel): boolean {
 	return (
 		channel.enabled &&
 		!channel.probeFailed &&
+		!(channel.status && NO_READING_STATUS.test(channel.status)) &&
 		typeof channel.value === "number" &&
 		Number.isFinite(channel.value) &&
 		!!channel.lastTelemetrySaved

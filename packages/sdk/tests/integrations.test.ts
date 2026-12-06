@@ -110,5 +110,7 @@ describe("reading helpers", () => {
 		expect(hasLiveReading({ ...ok, enabled: false })).toBe(false);
 		expect(hasLiveReading({ ...ok, value: null })).toBe(false);
 		expect(hasLiveReading({ ...ok, lastTelemetrySaved: null })).toBe(false);
+		expect(hasLiveReading({ ...ok, status: "NO PROBE" })).toBe(false);
+		expect(hasLiveReading({ ...ok, status: "NORMAL" })).toBe(true);
 	});
 });
